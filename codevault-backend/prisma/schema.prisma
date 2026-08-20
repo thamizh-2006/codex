@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ============================================================
+// AUTH MODELS
+// ============================================================
+model User {
+  id             String    @id @default(cuid())
+  name           String?
+  email          String    @unique
+  passwordHash   String?
+  image          String?
+  role           String    @default("STUDENT") // "STUDENT" | "ADMIN" | "RECRUITER"
+
+  // Stats
+  streak         Int       @default(0)
+  maxStreak      Int       @default(0)
+  lastActiveDate DateTime?
+  totalSolved    Int       @default(0)
+  easySolved     Int       @default(0)
+  mediumSolved   Int       @default(0)
+  hardSolved     Int       @default(0)
+  hotsSolved     Int       @default(0)
+  placementIndex Float     @default(0)
+  eloRating      Int       @default(1200)
+
+  registerNumber   String?
+  leetcodeHandle   String?
+  githubHandle     String?
+  codechefHandle   String?
+  codeforcesHandle String?
+  hackerrankHandle String?
+  gfgHandle        String?
+  atcoderHandle    String?
+  codesignalHandle String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  submissions        Submission[]
+  mentorChats        MentorChat[]
+  enrollments        Enrollment[]
+  assessmentResults  AssessmentResult[]
+  battleParticipants BattleParticipant[]
+  userBadges         UserBadge[]
+  activityLogs       ActivityLog[]
+  refreshTokens      RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ============================================================
+// PROBLEM MODELS
+// ============================================================
+model Problem {
+  id            String   @id @default(cuid())
+  title         String
+  slug          String   @unique
+  difficulty    String   // "EASY" | "MEDIUM" | "HARD" | "HOTS"
+  tags          String   // JSON stringified string[]
+  companies     String   // JSON stringified string[]
+  description   String
+  constraints   String
+  examples      String   // JSON stringified [{input, output, explanation?}]
+  testCases     String   // JSON stringified [{input, expectedOutput}]
+  starterCode   String   // JSON stringified {python, java, cpp, javascript, go}
+  editorial     String?
+  videoUrl      String?
+  acceptance    Float    @default(0)
+  totalAttempts Int      @default(0)
+  isPublished   Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  submissions        Submission[]
+  assessmentProblems AssessmentProblem[]
+  battleSessions     PeerBattle[]
+
+  @@map("problems")
+}
+
+model Submission {
+  id          String   @id @default(cuid())
+  userId      String
+  problemId   String
+  language    String
+  code        String
+  status      String   @default("PENDING") // "ACCEPTED" | "WRONG_ANSWER" | etc.
+  runtime     Int?
+  memory      Int?
+  testsPassed Int      @default(0)
+  testsTotal  Int      @default(0)
+  output      String?
+  errorMsg    String?
+  createdAt   DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id])
+
+  @@map("submissions")
+}
+
+// ============================================================
+// LEARNING PATH MODELS
+// ============================================================
+model LearningPath {
+  id           String   @id @default(cuid())
+  title        String
+  slug         String   @unique
+  domain       String   // "DSA" | "SYSTEM_DESIGN" | "OS" | "DBMS" | "NETWORKS" | "MATH"
+  description  String
+  difficulty   String   // "EASY" | "MEDIUM" | "HARD" | "HOTS"
+  totalModules Int      @default(0)
+  coverImage   String?
+  isPublished  Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  modules     Module[]
+  enrollments Enrollment[]
+  badge       Badge?
+
+  @@map("learning_paths")
+}
+
+model Module {
+  id             String  @id @default(cuid())
+  learningPathId String
+  title          String
+  order          Int
+  content        String
+  codeSnippets   String? // JSON stringified
+  pdfUrl         String?
+  estimatedMins  Int     @default(15)
+
+  createdAt DateTime @default(now())
+
+  learningPath LearningPath     @relation(fields: [learningPathId], references: [id], onDelete: Cascade)
+  progress     ModuleProgress[]
+
+  @@unique([learningPathId, order])
+  @@map("modules")
+}
+
+model Enrollment {
+  id               String    @id @default(cuid())
+  userId           String
+  learningPathId   String
+  completedModules Int       @default(0)
+  isCompleted      Boolean   @default(false)
+  enrolledAt       DateTime  @default(now())
+  completedAt      DateTime?
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  learningPath   LearningPath   @relation(fields: [learningPathId], references: [id])
+  moduleProgress ModuleProgress[]
+
+  @@unique([userId, learningPathId])
+  @@map("enrollments")
+}
+
+model ModuleProgress {
+  id           String    @id @default(cuid())
+  enrollmentId String
+  moduleId     String
+  completed    Boolean   @default(false)
+  completedAt  DateTime?
+
+  enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  module     Module     @relation(fields: [moduleId], references: [id])
+
+  @@unique([enrollmentId, moduleId])
+  @@map("module_progress")
+}
+
+// ============================================================
+// ASSESSMENT MODELS
+// ============================================================
+model Assessment {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  company     String?
+  duration    Int
+  difficulty  String   // "EASY" | "MEDIUM" | "HARD" | "HOTS"
+  isPublished Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+
+  assessmentProblems AssessmentProblem[]
+  results            AssessmentResult[]
+
+  @@map("assessments")
+}
+
+model AssessmentProblem {
+  id           String @id @default(cuid())
+  assessmentId String
+  problemId    String
+  order        Int
+  points       Int    @default(10)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  problem    Problem    @relation(fields: [problemId], references: [id])
+
+  @@unique([assessmentId, problemId])
+  @@map("assessment_problems")
+}
+
+model AssessmentResult {
+  id           String   @id @default(cuid())
+  userId       String
+  assessmentId String
+  score        Int      @default(0)
+  totalPoints  Int      @default(0)
+  timeTaken    Int?
+  completedAt  DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assessment Assessment @relation(fields: [assessmentId], references: [id])
+
+  @@map("assessment_results")
+}
+
+// ============================================================
+// AI MENTOR MODELS
+// ============================================================
+model MentorChat {
+  id        String   @id @default(cuid())
+  userId    String
+  sessionId String
+  role      String
+  content   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mentor_chats")
+}
+
+// ============================================================
+// PEER BATTLE MODELS
+// ============================================================
+model PeerBattle {
+  id        String    @id @default(cuid())
+  problemId String
+  status    String    @default("WAITING") // "WAITING" | "ACTIVE" | "COMPLETED" | "CANCELLED"
+  startedAt DateTime?
+  endedAt   DateTime?
+  winnerId  String?
+  createdAt DateTime  @default(now())
+
+  problem      Problem             @relation(fields: [problemId], references: [id])
+  participants BattleParticipant[]
+
+  @@map("peer_battles")
+}
+
+model BattleParticipant {
+  id         String    @id @default(cuid())
+  battleId   String
+  userId     String
+  isReady    Boolean   @default(false)
+  finishedAt DateTime?
+  eloChange  Int       @default(0)
+
+  battle PeerBattle @relation(fields: [battleId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id])
+
+  @@unique([battleId, userId])
+  @@map("battle_participants")
+}
+
+// ============================================================
+// GAMIFICATION MODELS
+// ============================================================
+model Badge {
+  id             String  @id @default(cuid())
+  name           String
+  description    String
+  icon           String
+  type           String  // "STREAK" | "SOLVED_COUNT" | etc.
+  learningPathId String? @unique
+  requirement    String  // JSON stringified
+
+  learningPath LearningPath? @relation(fields: [learningPathId], references: [id])
+  userBadges   UserBadge[]
+
+  @@map("badges")
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id])
+
+  @@unique([userId, badgeId])
+  @@map("user_badges")
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @default(now())
+  count     Int      @default(1)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("activity_logs")
+}
